@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+
+<html lang="my">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>အင်္ကျီဆိုင် စာရင်း</title>
+
+<style>
+
+body{margin:0;font-family:sans-serif;background:#111;color:#fff;padding:12px}
+
+.top{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+
+button{padding:10px 14px;border:0;border-radius:8px;font-weight:700;cursor:pointer;background:#2b313c;color:#fff}
+
+button.active{background:#2563eb}
+
+button.green{background:#16a34a}
+
+button.red{background:#dc2626}
+
+.box{background:#1b1f27;border:1px solid #2e3542;border-radius:10px;padding:12px;margin-bottom:12px}
+
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+
+.sizes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+
+input,select{width:100%;padding:9px;border-radius:8px;border:1px solid #3a4252;background:#11151c;color:#fff;box-sizing:border-box}
+
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+
+.card{background:#1b1f27;border:1px solid #2e3542;border-radius:10px;padding:10px;margin-bottom:10px}
+
+.card img{width:100%;height:160px;object-fit:cover;border-radius:8px;margin-bottom:8px}
+
+.hide{display:none}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+
+th,td{border-bottom:1px solid #2e3542;padding:8px 4px;text-align:left}
+
+</style>
+
+</head>
+
+<body>
+
+
+<h3 style="margin:0 0 10px;">အင်္ကျီဆိုင် Stock & Sales</h3>
+
+
+<div class="stats">
+
+<div class="box" style="margin:0">လက်ကျန်စုစုပေါင်း: <b id="stQty">0</b></div>
+
+<div class="box" style="margin:0">ရောင်းရငွေ: <b id="stRev">0</b></div>
+
+<div class="box" style="margin:0">အရင်းတန်ဖိုး: <b id="stCost">0</b></div>
+
+<div class="box" style="margin:0">ခန့်မှန်းအမြတ်: <b id="stProfit">0</b></div>
+
+</div>
+
+
+<div class="top">
+
+<button id="btnStock" class="active" onclick="showPage('stock')">Stock / ရောင်းရန်</button>
+
+<button id="btnAdd" onclick="showPage('add')">ပစ္စည်းအသစ်ထည့်</button>
+
+<button id="btnSold" onclick="showPage('sold')">ရောင်းပြီးစာရင်း</button>
+
+</div>
+
+
+<div class="top">
+
+<button onclick="exportData()">Backup ထုတ်</button>
+
+<button onclick="document.getElementById('impFile').click()">Backup ထည့်</button>
+
+<input id="impFile" type="file" accept=".json" class="hide" onchange="importData(event)">
+
+</div>
+
+
+<!-- PAGE 1: STOCK -->
+
+<div id="page-stock">
+
+<input id="searchBox" placeholder="Code သို့မဟုတ် အမည် ရှာရန်..." oninput="renderStock()" style="margin-bottom:10px;">
+
+<div id="stockList"></div>
+
+</div>
+
+
+<!-- PAGE 2: ADD -->
+
+<div id="page-add" class="box hide">
+
+<h4 style="margin:0 0 10px;">အင်္ကျီအသစ်ထည့်ရန်</h4>
+
+<div class="row">
+
+<input id="pCode" placeholder="Code (ဥပမာ T01)">
+
+<input id="pName" placeholder="အင်္ကျီအမည်">
+
+</div>
+
+<div class="row">
+
+<input id="pCost" type="number" placeholder="အရင်းဈေး">
+
+<input id="pSell" type="number" placeholder="ရောင်းဈေး">
+
+</div>
+
+<div style="margin-bottom:8px;">
+
+<input id="pPhoto" type="file" accept="image/*" onchange="readPhoto(event)">
+
+</div>
+
+<div class="sizes">
+
+<input id="s_S" type="number" value="0" placeholder="S">
+
+<input id="s_M" type="number" value="0" placeholder="M">
+
+<input id="s_L" type="number" value="0" placeholder="L">
+
+<input id="s_XL" type="number" value="0" placeholder="XL">
+
+<input id="s_FREE" type="number" value="0" placeholder="Free">
+
+</div>
+
+<button class="green" style="width:100%" onclick="addProduct()">သိမ်းမည်</button>
+
+</div>
+
+
+<!-- PAGE 3: SOLD -->
+
+<div id="page-sold" class="box hide">
+
+<h4 style="margin:0 0 10px;">ရောင်းပြီးစာရင်း</h4>
+
+<table>
+
+<thead><tr><th>Code</th><th>Size</th><th>Qty</th><th>ငွေ</th><th>အမြတ်</th></tr></thead>
+
+<tbody id="soldBody"></tbody>
+
+</table>
+
+</div>
+
+
+<script>
+
+const SIZES = ['S','M','L','XL','FREE'];
+
+let products = [];
+
+let sales = [];
+
+let photoData = '';
+
+
+try {
+
+products = JSON.parse(localStorage.getItem('my_shop_p') || '[]');
+
+sales = JSON.parse(localStorage.getItem('my_shop_s') || '[]');
+
+} catch(e) { products = []; sales = []; }
+
+
+function saveAll(){
+
+try {
+
+localStorage.setItem('my_shop_p', JSON.stringify(products));
+
+localStorage.setItem('my_shop_s', JSON.stringify(sales));
+
+} catch(e) { alert('Storage ပြည့်နေပါတယ် (ပုံကြီးလွန်းလို့ ဖြစ်နိုင်တယ်)'); }
+
+}
+
+
+function showPage(name){
+
+document.getElementById('page-stock').classList.toggle('hide', name !== 'stock');
+
+document.getElementById('page-add').classList.toggle('hide', name !== 'add');
+
+document.getElementById('page-sold').classList.toggle('hide', name !== 'sold');
+
+
+document.getElementById('btnStock').classList.toggle('active', name === 'stock');
+
+document.getElementById('btnAdd').classList.toggle('active', name === 'add');
+
+document.getElementById('btnSold').classList.toggle('active', name === 'sold');
+
+renderAll();
+
+}
+
+
+function readPhoto(e){
+
+const f = e.target.files && e.target.files[0];
+
+if(!f) return;
+
+const r = new FileReader();
+
+r.onload = function(){
+
+const img = new Image();
+
+img.onload = function(){
+
+const c = document.createElement('canvas');
+
+const scale = Math.min(1, 500 / img.width);
+
+c.width = img.width * scale;
+
+c.height = img.height * scale;
+
+c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+
+photoData = c.toDataURL('image/jpeg', 0.7);
+
+};
+
+img.src = r.result;
+
+};
+
+r.readAsDataURL(f);
+
+}
+
+
+function addProduct(){
+
+const code = document.getElementById('pCode').value.trim();
+
+const name = document.getElementById('pName').value.trim();
+
+const cost = Number(document.getElementById('pCost').value || 0);
+
+const sell = Number(document.getElementById('pSell').value || 0);
+
+if(!code || !name){ alert('Code နဲ့ အမည် ထည့်ပါ'); return; }
+
+
+const stock = {};
+
+SIZES.forEach(s => stock[s] = Math.max(0, parseInt(document.getElementById('s_'+s).value || 0, 10)));
+
+
+products.unshift({ id: 'id_'+Date.now(), code, name, cost, sell, photo: photoData, stock });
+
+saveAll();
+
+
+document.getElementById('pCode').value = '';
+
+document.getElementById('pName').value = '';
+
+document.getElementById('pCost').value = '';
+
+document.getElementById('pSell').value = '';
+
+document.getElementById('pPhoto').value = '';
+
+SIZES.forEach(s => document.getElementById('s_'+s).value = 0);
+
+photoData = '';
+
+
+showPage('stock');
+
+}
+
+
+function sellProduct(id){
+
+const p = products.find(x => x.id === id);
+
+if(!p) return;
+
+const sz = document.getElementById('sz_'+id).value;
+
+const qty = Math.max(1, parseInt(document.getElementById('qty_'+id).value || 1, 10));
+
+const cur = p.stock[sz] || 0;
+
+if(cur < qty){ alert(sz + ' လက်ကျန် ' + cur + ' ထည်ပဲ ရှိပါတယ်'); return; }
+
+
+p.stock[sz] = cur - qty;
+
+const rev = qty * p.sell;
+
+const profit = qty * (p.sell - p.cost);
+
+sales.unshift({ code: p.code, sz, qty, rev, profit });
+
+saveAll();
+
+renderAll();
+
+}
+
+
+function delProduct(id){
+
+if(!confirm('ဖျက်မှာ သေချာလား?')) return;
+
+products = products.filter(x => x.id !== id);
+
+saveAll();
+
+renderAll();
+
+}
+
+
+function renderStock(){
+
+const q = (document.getElementById('searchBox').value || '').toLowerCase();
+
+const list = products.filter(p => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+
+const wrap = document.getElementById('stockList');
+
+
+if(!list.length){
+
+wrap.innerHTML = '<div class="box">ပစ္စည်း မရှိသေးပါ။ "ပစ္စည်းအသစ်ထည့်" ကို နှိပ်ပါ။</div>';
+
+return;
+
+}
+
+
+wrap.innerHTML = list.map(p => {
+
+const sum = SIZES.reduce((a,s)=>a+(p.stock[s]||0),0);
+
+const szText = SIZES.map(s => s+':'+(p.stock[s]||0)).join(' | ');
+
+const opts = SIZES.map(s => <option value="${s}">${s} (${p.stock[s]||0})</option>).join(''); return
+
+<div class="card">
+
+${p.photo ?: ''} &lt;div&gt;&lt;b&gt;${p.code}</b> - {sum})</div>
+
+<div style="font-size:12px;color:#cbd5e1;margin:4px 0;">အရင်း {p.sell}</div>
+
+<div style="font-size:12px;color:#93c5fd;margin-bottom:8px;">latex
+
+{szText}&lt;/div&gt; &lt;div style="display:flex;gap:6px;"&gt; &lt;select id="sz_
+
+
+{p.id}">latex
+
+{opts}&lt;/select&gt; &lt;input id="qty_
+
+
+{p.id}" type="number" value="1" min="1" style="width:70px;">
+
+<button class="green" onclick="sellProduct('{p.id}')">ဖျက်</button>
+
+</div>
+
+</div>
+
+`;
+
+}).join('');
+
+}
+
+
+function renderSold(){
+
+const tb = document.getElementById('soldBody');
+
+if(!sales.length){ tb.innerHTML = '<tr><td colspan="5">မှတ်တမ်း မရှိသေးပါ</td></tr>'; return; }
+
+tb.innerHTML = sales.map(s => <tr&gt;&lt;td&gt;${s.code}</td><td>${s.sz}&lt;/td&gt;&lt;td&gt;${s.qty}</td><td>${s.rev}&lt;/td&gt;&lt;td&gt;${s.profit}&lt;/td&gt;&lt;/tr>).join('');
+
+}
+
+
+function renderStats(){
+
+let qty = 0, cost = 0;
+
+products.forEach(p => {
+
+const sum = SIZES.reduce((a,s)=>a+(p.stock[s]||0),0);
+
+qty += sum;
+
+cost += sum * p.cost;
+
+});
+
+const rev = sales.reduce((a,s)=>a+s.rev,0);
+
+const profit = sales.reduce((a,s)=>a+s.profit,0);
+
+document.getElementById('stQty').textContent = qty;
+
+document.getElementById('stCost').textContent = cost.toLocaleString();
+
+document.getElementById('stRev').textContent = rev.toLocaleString();
+
+document.getElementById('stProfit').textContent = profit.toLocaleString();
+
+}
+
+
+function exportData(){
+
+const blob = new Blob([JSON.stringify({products,sales})], {type:'application/json'});
+
+const a = document.createElement('a');
+
+a.href = URL.createObjectURL(blob);
+
+a.download = 'shop-backup.json';
+
+a.click();
+
+}
+
+
+function importData(e){
+
+const f = e.target.files && e.target.files[0];
+
+if(!f) return;
+
+const r = new FileReader();
+
+r.onload = function(){
+
+try {
+
+const d = JSON.parse(r.result);
+
+if(Array.isArray(d.products)) products = d.products;
+
+if(Array.isArray(d.sales)) sales = d.sales;
+
+saveAll();
+
+renderAll();
+
+alert('ထည့်ပြီးပါပြီ');
+
+} catch(err){ alert('JSON ဖိုင်မှားနေတယ်'); }
+
+};
+
+r.readAsText(f);
+
+}
+
+
+function renderAll(){ renderStats(); renderStock(); renderSold(); }
+
+renderAll();
+
+</script>
+
+</body>
+
+</html>
